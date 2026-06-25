@@ -4,6 +4,10 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  # Manual trigger so a maintainer can re-run the gate — most usefully the real
+  # asdf plugin-test e2e — against upstream llmlint's latest release without
+  # needing a code change, since this plugin wraps a moving upstream installer.
+  workflow_dispatch:
 
 # Least privilege: the workflow only reads the repository.
 permissions:
