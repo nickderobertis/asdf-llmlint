@@ -1,9 +1,15 @@
 name: Commitlint
 
-# Enforce Conventional Commits on every pull request. semantic-release derives
-# the next version from these commit messages, so they must be well formed.
+# Lint the PR title as a Conventional Commit. Under squash-merge the PR title
+# becomes the squash commit's subject (repo setting squash_merge_commit_title =
+# PR_TITLE), and that squash commit is the one semantic-release parses to compute
+# the next version — so the title is the release input that must be well formed.
+# A malformed title that lands is a release computed from garbage. Branch commits
+# are squashed away and are deliberately not linted. `edited` re-runs the check
+# when a maintainer fixes the title.
 on:
   pull_request:
+    types: [opened, edited, reopened, synchronize]
 
 permissions:
   contents: read
@@ -13,14 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0 # need the full PR commit range to lint
       - uses: actions/setup-node@v6
         with:
           node-version-file: .tool-versions
       - run: npm ci
-      - name: Lint commit messages in the PR range
+      - name: Lint the PR title (the squash commit semantic-release reads)
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npx --no-install commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$PR_TITLE" | npx --no-install commitlint --verbose
