@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#
+# Runtime dependencies of the plugin scripts, one per line. These are the tools
+# the plugin and the upstream installer it wraps shell out to; llmlint itself is
+# a self-contained binary.
+set -euo pipefail
+
+cat <<'EOF'
+bash
+curl (or wget, used by the upstream installer)
+tar
+jq (used to list versions)
+sha256sum (or shasum on macOS)
+EOF

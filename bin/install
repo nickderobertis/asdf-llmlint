@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+#
+# Install the requested version into ASDF_INSTALL_PATH. The executable comes from
+# ASDF_DOWNLOAD_PATH, which bin/download has already populated and
+# checksum-verified (via upstream's installer). Nothing is written outside
+# ASDF_INSTALL_PATH, and a failed install removes its own directory so a broken
+# version is never left behind.
+set -euo pipefail
+
+plugin_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=lib/utils.bash
+source "${plugin_dir}/lib/utils.bash"
+
+install_type=${ASDF_INSTALL_TYPE:?ASDF_INSTALL_TYPE is not set}
+version=${ASDF_INSTALL_VERSION:?ASDF_INSTALL_VERSION is not set}
+install_path=${ASDF_INSTALL_PATH:?ASDF_INSTALL_PATH is not set}
+download_path=${ASDF_DOWNLOAD_PATH:?ASDF_DOWNLOAD_PATH is not set}
+
+[ "$install_type" = "version" ] ||
+  fail "only 'version' installs are supported, got install type '$install_type'"
+
+source_bin="${download_path}/${TOOL_NAME}"
+[ -f "$source_bin" ] ||
+  fail "expected '$TOOL_NAME' in the download directory; run the download step first"
+
+# Remove a partial install directory if verification fails.
+cleanup() {
+  local status=$?
+  [ "$status" -eq 0 ] || rm -rf "$install_path"
+  exit "$status"
+}
+trap cleanup EXIT
+
+bin_dir="${install_path}/bin"
+mkdir -p "$bin_dir"
+install_bin="${bin_dir}/${TOOL_NAME}"
+cp "$source_bin" "$install_bin"
+chmod +x "$install_bin"
+
+# Smoke-test the installed executable so a corrupt, wrong-arch, or
+# host-incompatible binary fails the install rather than the user's first run.
+# Capture the error and surface it: the common failure here is a system-library
+# mismatch (e.g. the binary needs a newer glibc than the host provides), which a
+# bare "did not run" would hide.
+if ! smoke_output=$("$install_bin" --version 2>&1); then
+  fail "installed $TOOL_NAME $version but '$TOOL_NAME --version' failed to run:
+${smoke_output}
+The binary may be incompatible with this host (often a glibc or other
+system-library version mismatch). Check that your OS/architecture is supported."
+fi

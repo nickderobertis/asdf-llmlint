@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+# Least privilege: the workflow only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The full quality gate, run the same way a clean machine would: bootstrap the
+  # pinned toolchain, then `just check` (format-check, lint, actionlint, unit
+  # tests, and the asdf plugin e2e). This is the merge-blocking gate; matrix
+  # contexts are `check (ubuntu-latest)` and `check (macos-latest)`. The
+  # `quality` and `plugin-test` jobs below remain as named, faster-feedback
+  # splits that are also required by branch protection.
+  check:
+    name: check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      # Optional: raises the GitHub API rate limit when the plugin e2e lists
+      # versions and when the wrapped installer resolves assets. The plugin works
+      # without it; forks get a read-only token.
+      GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install asdf and pinned dev tools
+        uses: asdf-vm/actions/install@v4
+      - name: Bootstrap the toolchain
+        run: just bootstrap
+      - name: Run the full gate
+        run: just check
+
+  # Formatting, linting and the offline unit suite. Run on both OSes because the
+  # unit tests exercise platform-specific branches (for example the shasum
+  # fallback the wrapped installer relies on where sha256sum is absent).
+  quality:
+    name: quality (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install pinned dev tools
+        uses: asdf-vm/actions/install@v4
+      - name: Check formatting
+        run: just format-check
+      - name: Lint shell scripts
+        run: just lint
+      - name: Lint workflows
+        run: just actionlint
+      - name: Run unit tests
+        run: just test
+
+  # Real end-to-end install on each OS via the recommended end-user method
+  # (asdf plugin add + install): list versions, install latest by fetching and
+  # running upstream's installer, then run the tool. This is the cross-platform
+  # validation that matters most and proves the wrapped install path.
+  plugin-test:
+    name: plugin-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - name: asdf plugin test
+        uses: asdf-vm/actions/plugin-test@v4
+        with:
+          command: llmlint --version
+        # Optional: raises the GitHub API rate limit when listing versions. The
+        # plugin works without it; forks receive a read-only token automatically.
+        env:
+          GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#
+# Relevant links, one "<title>: <url>" per line.
+set -euo pipefail
+
+cat <<'EOF'
+Upstream project: https://github.com/nickderobertis/llmlint
+Releases: https://github.com/nickderobertis/llmlint/releases
+Upstream installer (wrapped by this plugin): https://github.com/nickderobertis/llmlint/blob/main/scripts/install.sh
+Plugin repository: https://github.com/nickderobertis/asdf-llmlint
+Issues: https://github.com/nickderobertis/asdf-llmlint/issues
+EOF

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+#
+# Download the requested release by fetching and running upstream's installer,
+# leaving only the verified executable in ASDF_DOWNLOAD_PATH. The installer
+# performs the asset download and SHA-256 verification; this script does not
+# reimplement either (see AGENTS.md "Wrapping the upstream installer").
+#
+# Per the asdf contract, on failure no files are left in ASDF_DOWNLOAD_PATH: all
+# work happens in a temporary directory, and only the final harvested binary is
+# moved into ASDF_DOWNLOAD_PATH; any partial directory is removed on error.
+set -euo pipefail
+
+plugin_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=lib/utils.bash
+source "${plugin_dir}/lib/utils.bash"
+
+install_type=${ASDF_INSTALL_TYPE:?ASDF_INSTALL_TYPE is not set}
+version=${ASDF_INSTALL_VERSION:?ASDF_INSTALL_VERSION is not set}
+download_path=${ASDF_DOWNLOAD_PATH:?ASDF_DOWNLOAD_PATH is not set}
+
+# Only tagged releases carry prebuilt binaries; building from an arbitrary ref
+# is unsupported. Checked before any network access or temp-dir creation.
+[ "$install_type" = "version" ] ||
+  fail "only 'version' installs are supported, got install type '$install_type'"
+
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/asdf-llmlint.XXXXXX")
+# Always remove the scratch directory; on any error also clear a partially
+# written download directory so it never looks like a complete download.
+cleanup() {
+  local status=$?
+  rm -rf "$tmp_dir"
+  [ "$status" -eq 0 ] || rm -rf "$download_path"
+  exit "$status"
+}
+trap cleanup EXIT
+
+installer=$(obtain_installer "${tmp_dir}/install.sh")
+
+# Run the installer into a scratch bindir first; harvest into ASDF_DOWNLOAD_PATH
+# only once it succeeded, so a failed install never leaves a partial download.
+out_dir="${tmp_dir}/out"
+run_installer "$installer" "$version" "$out_dir" ||
+  fail "the llmlint installer failed for version $version (is $(release_tag "$version") a published release with an asset for this platform?)"
+
+[ -f "${out_dir}/${TOOL_NAME}" ] ||
+  fail "the llmlint installer did not produce the '$TOOL_NAME' executable"
+
+mkdir -p "$download_path"
+mv "${out_dir}/${TOOL_NAME}" "${download_path}/${TOOL_NAME}"

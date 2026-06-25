@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#
+# Short, free-form description shown by `asdf help llmlint`. asdf prints its own
+# heading, so none is emitted here.
+set -euo pipefail
+
+cat <<'EOF'
+llmlint is an LLM-as-judge linter: it enforces code-quality rules that
+deterministic linters cannot express — architectural patterns, style intent, and
+organizational conventions — by running each rule through a coding harness and
+reporting violations with file and line numbers. This plugin installs the
+prebuilt release binaries published for Linux and macOS by wrapping upstream's
+own installer.
+EOF
